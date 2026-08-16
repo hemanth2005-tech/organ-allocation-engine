@@ -1,14 +1,21 @@
 ﻿from fastapi import FastAPI
+import asyncio
 from contextlib import asynccontextmanager
 from app.api.hospitals import router as hospitals_router
 from app.api.patients import router as patients_router
 from app.api.organs import router as organs_router
+from app.tasks import expire_organs_worker
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Starting Organ Allocation Engine...")
-    yield
+    # Start the ticking clock background task
+    clock_task = asyncio.create_task(expire_organs_worker())
+    
+    yield  # The server is running while we yield
+    
     print("Shutting down Engine...")
+    clock_task.cancel()  # Stop the clock when the server stops
 
 app = FastAPI(
     title="Organ Allocation Engine",
@@ -17,7 +24,6 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# This is the crucial part that adds them to the dashboard!
 app.include_router(hospitals_router)
 app.include_router(patients_router)
 app.include_router(organs_router)
