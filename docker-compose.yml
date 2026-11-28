@@ -1,6 +1,22 @@
-﻿version: '3.8'
+﻿services:
+  # Local PostgreSQL + PostGIS Database
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: organ_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d organ_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: always
 
-services:
   # The Backend API & Background Worker
   api:
     build: .
@@ -8,15 +24,24 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/organ_db
+    depends_on:
+      db:
+        condition: service_healthy
     restart: always
 
   # The Streamlit Command Center
   frontend:
     build: .
-    command: streamlit run frontend.py --server.port 8501 --server.address 0.0.0.0
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8501:8501"
     depends_on:
       - api
     restart: always
+
+volumes:
+  postgres_data:
